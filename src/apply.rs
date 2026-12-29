@@ -36,9 +36,15 @@ fn replace_files(app: &App, dir: &Path, exe: &Path, package: &Path) -> Result<()
     extract(package, &stage, app.files)?;
 
     let exe_name = exe.file_name().unwrap_or_default();
+    if !app.files.iter().any(|n| exe_name.eq_ignore_ascii_case(n)) {
+        return Err(Error(format!(
+            "executable was renamed; expected one of {:?}",
+            app.files
+        )));
+    }
     for name in app.files {
         let fresh = stage.join(name);
-        if !fresh.is_file() || exe_name == std::ffi::OsStr::new(name) {
+        if !fresh.is_file() || exe_name.eq_ignore_ascii_case(name) {
             continue;
         }
         swap(&fresh, &dir.join(name))?;
@@ -47,7 +53,7 @@ fn replace_files(app: &App, dir: &Path, exe: &Path, package: &Path) -> Result<()
     if let Some(fresh) = app
         .files
         .iter()
-        .find(|n| exe_name == std::ffi::OsStr::new(n))
+        .find(|n| exe_name.eq_ignore_ascii_case(n))
         .map(|n| stage.join(n))
         .filter(|p| p.is_file())
     {
@@ -177,6 +183,11 @@ fn run_after_exit(
     std::process::Command::new("powershell.exe")
         .args(["-NoProfile", "-NonInteractive", "-Command", &script])
         .creation_flags(CREATE_NO_WINDOW)
+        // Do not hold the install directory or the caller's pipes open.
+        .current_dir(std::env::temp_dir())
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
         .spawn()
         .map(|_| ())
         .map_err(|e| err("start update helper", e))
@@ -228,7 +239,7 @@ mod tests {
             version: "0.0.0",
             public_key: "",
             msi_dir: "T",
-            files: &["lib.dll"],
+            files: &["lib.dll", "t.exe"],
             gui: "t.exe",
         };
         replace_files(&app, &install, &install.join("t.exe"), &package).unwrap();
