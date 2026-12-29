@@ -1,0 +1,33 @@
+[package]
+name = "kuro-update"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+authors = ["sh1neiNouzen86"]
+repository = "https://github.com/sh1neiNouzen86/kuro-update"
+description = "Signed auto-update from GitHub Releases for desktop and CLI apps (MSI and portable installs)"
+
+[features]
+release-tool = ["dep:minisign"]
+
+[[bin]]
+name = "kuro-release"
+path = "src/bin/kuro-release.rs"
+required-features = ["release-tool"]
+
+[dependencies]
+minisign-verify = "0.2"
+minisign = { version = "0.7", optional = true }
+semver = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+ureq = "3"
+self-replace = "1"
+
+[target.'cfg(windows)'.dependencies]
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[target.'cfg(not(windows))'.dependencies]
+flate2 = "1"
+tar = "0.4"
