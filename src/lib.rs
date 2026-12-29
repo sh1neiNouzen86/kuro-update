@@ -12,6 +12,7 @@ pub use manifest::{sha256_file, Asset, Manifest};
 
 use semver::Version;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 pub const MANIFEST_NAME: &str = "update.json";
@@ -19,6 +20,9 @@ pub const SIGNATURE_NAME: &str = "update.json.minisig";
 
 const MAX_MANIFEST: u64 = 64 * 1024;
 const MAX_ASSET: u64 = 512 * 1024 * 1024;
+
+/// Set once an install is in progress or scheduled in this process.
+static INSTALLING: AtomicBool = AtomicBool::new(false);
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -211,8 +215,16 @@ impl App {
             InstallKind::Store => Err(Error("updates are delivered by Microsoft Store".into())),
             InstallKind::Dev => Err(Error("development build; not replaced".into())),
             kind => {
-                let file = self.download(update)?;
-                apply::apply(self, kind, &file, relaunch)
+                if INSTALLING.swap(true, Ordering::SeqCst) {
+                    return Err(Error("an update is already being installed".into()));
+                }
+                let result = self
+                    .download(update)
+                    .and_then(|file| apply::apply(self, kind, &file, relaunch));
+                if result.is_err() {
+                    INSTALLING.store(false, Ordering::SeqCst);
+                }
+                result
             }
         }
     }
